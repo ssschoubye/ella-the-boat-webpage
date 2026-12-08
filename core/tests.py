@@ -34,12 +34,12 @@ class LoginWallTests(TestCase):
 
     def test_the_public_front_page_leaks_no_private_pages(self):
         response = self.client.get("/")
-        for private in ("/kalender/", "/filarkiv/", "/vedligehold/"):
+        for private in ("/kalender/", "/filarkiv/", "/vedligehold/", "/forslag/"):
             with self.subTest(path=private):
                 self.assertNotContains(response, private)
 
     def test_every_other_page_requires_login(self):
-        for path in ("/kalender/", "/filarkiv/", "/vedligehold/", "/logbog/", "/skader/"):
+        for path in ("/kalender/", "/filarkiv/", "/vedligehold/", "/forslag/", "/logbog/", "/skader/"):
             with self.subTest(path=path):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 302)

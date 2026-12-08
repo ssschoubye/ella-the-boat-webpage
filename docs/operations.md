@@ -157,6 +157,25 @@ docker exec -u app ella python manage.py make_thumbnails
 
 It skips pictures that already have one, so it is safe to run again.
 
+## Suggestions and GitHub
+
+Members write suggestions at `/forslag/`. Each one is saved and, if
+`DJANGO_GITHUB_TOKEN` is set, filed straight away as an issue in the GitHub
+repo with the label `forslag`
+([ADR 0016](adr/0016-forslag-and-github-issues.md)). The issue has the title,
+the text and the suggestion's number, and no name; who wrote it is in
+`/admin/forslag/suggestion/`.
+
+- **Answering one:** change **Status** in the admin list (Ny, Planlagt,
+  Færdig, Afvist). Members see it on `/forslag/`. Closing the issue on GitHub
+  does not change it.
+- **A suggestion has no issue:** the *GitHub* column in the admin list shows
+  the reason, such as `HTTP 401: Bad credentials` for an expired token. Fix
+  the cause, tick the rows, and run the action **Opret GitHub issue**. It
+  skips rows that already have an issue, so it never files one twice.
+- **Removing one:** delete it in the admin. Its issue is not touched; close
+  that on GitHub.
+
 ## Running management commands
 
 The container runs as `app`. Use `-u app`, otherwise files created by the

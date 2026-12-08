@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "booking",
     "filarkiv",
     "vedligehold",
+    "forslag",
 ]
 
 MIDDLEWARE = [
@@ -79,6 +80,17 @@ PUBLIC_BASE_URL = env("DJANGO_PUBLIC_BASE_URL", default="https://ella.molder.app
 
 # How long a freshly minted invitation stays usable.
 INVITATION_VALID_DAYS = env.int("DJANGO_INVITATION_VALID_DAYS", default=30)
+
+# ---------------------------------------------------------------- forslag
+# A suggestion is filed as an issue in the site's GitHub repo (ADR 0016). This
+# is the one thing the site sends anywhere, and it is optional: with no token
+# the suggestion is only saved, which is what local dev and the tests get.
+# The token is a fine-grained one for this repo with "Issues: read and write"
+# and nothing else.
+GITHUB_TOKEN = env("DJANGO_GITHUB_TOKEN", default="")
+GITHUB_REPO = env("DJANGO_GITHUB_REPO", default="ssschoubye/ella-the-boat-webpage")
+# Put on every issue so they can be told apart. Empty for none.
+GITHUB_LABEL = env("DJANGO_GITHUB_LABEL", default="forslag")
 
 # --- django-axes ---
 # This is the defence that matters. The login page is publicly reachable and

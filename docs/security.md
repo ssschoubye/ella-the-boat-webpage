@@ -23,6 +23,13 @@ on nothing outside this container, which is the point of
 [ADR 0014](adr/0014-invite-links-and-passwords.md); earlier designs used Google
 and then Resend as well, and both are gone.
 
+The site makes **one outbound request**, and it is not part of sign-on: a
+suggestion submitted at `/forslag/` is filed as an issue in the GitHub repo
+([ADR 0016](adr/0016-forslag-and-github-issues.md)). The repo is public, so
+the issue contains the member's text but nothing about who they are, and the
+form says the text will be public. If GitHub is unreachable the suggestion is
+still saved.
+
 ## How sign-on works
 
 **Someone new:**
@@ -128,12 +135,15 @@ dashboard for `molder.app`, under *SSL/TLS → Edge Certificates*:
 
 ## Secrets
 
-There is **one**, which is the main practical benefit of
-[ADR 0014](adr/0014-invite-links-and-passwords.md).
+Sign-on needs **one**, which is the main practical benefit of
+[ADR 0014](adr/0014-invite-links-and-passwords.md). The second is optional and
+only for filing suggestions on GitHub
+([ADR 0016](adr/0016-forslag-and-github-issues.md)).
 
 | Secret | Where it lives | Rotating it |
 |---|---|---|
 | `DJANGO_SECRET_KEY` | `secrets/ella.sops.yaml` in home-server, decrypted to `/etc/home-server/ella.env` | Edit with sops, commit, push, `make deploy SERVICE=ella`. Everyone is logged out; nothing else breaks |
+| `DJANGO_GITHUB_TOKEN` | Same file. A fine-grained personal access token limited to the `ella-the-boat-webpage` repo with **Issues: read and write** and no other permission | Make a new token on GitHub, replace it with sops, deploy, delete the old one. While it is missing or expired, suggestions are saved but not filed; file them afterwards from `/admin/` ([operations.md](operations.md#suggestions-and-github)) |
 | Invitation tokens | Rows in the database, backed up with it | Revoke the row, or let it expire |
 | Passwords | Hashed with PBKDF2 in the SQLite DB | `changepassword`, see [operations.md](operations.md#resetting-a-forgotten-password) |
 
@@ -171,6 +181,9 @@ a password.
   `manage.py axes_reset` clears it.
 - **Suspected leak of the secret key:** rotate `DJANGO_SECRET_KEY` (above).
   That invalidates every session.
+- **Suspected leak of the GitHub token:** delete it on GitHub, which ends it
+  at once, then make a new one (above). All it could do was open and edit
+  issues in this repo.
 - **Data deleted or vandalised:** restore the DB snapshot from restic
   ([deployment.md](deployment.md#restoring-the-database)). Records are
   attributed, so the admin can show who did it.

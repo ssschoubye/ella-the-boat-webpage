@@ -22,6 +22,7 @@ set the old one's status to `Superseded by ADR-NNNN`.
 | [0013](0013-email-sign-in-codes.md) | Email sign-in codes alongside Google, sent through Resend | Superseded by 0014 |
 | [0014](0014-invite-links-and-passwords.md) | Invitation links and a password, and nothing else | Accepted |
 | [0015](0015-filarkiv-folders-and-inline-images.md) | Filarkiv folders, and pictures shown in the browser | Accepted |
+| [0016](0016-forslag-and-github-issues.md) | Suggestions from members, filed as GitHub issues | Accepted |
 
 ## Writing a new one
 

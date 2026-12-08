@@ -23,5 +23,6 @@ urlpatterns = [
     path("kalender/", include("booking.urls")),
     path("filarkiv/", include("filarkiv.urls")),
     path("vedligehold/", include("vedligehold.urls")),
+    path("forslag/", include("forslag.urls")),
     path("", include("core.urls")),
 ]
