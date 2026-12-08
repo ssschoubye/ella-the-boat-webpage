@@ -1373,6 +1373,10 @@ body.event-modal-open {
     color: #5a6472;
 }
 
+.search-bar__sort + .search-bar__sort {
+    margin-left: 0;
+}
+
 .search-bar__sort select {
     font-family: var(--font-body);
     font-size: 0.9rem;

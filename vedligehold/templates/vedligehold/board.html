@@ -16,7 +16,16 @@
     <form method="get" class="search-bar">
         <input type="search" name="q" value="{{ query }}" placeholder="Søg i åbne opgaver&hellip;">
         <button type="submit" class="search-bar__button">Søg</button>
-        {% if query %}<a class="button-secondary" href="{% url 'vedligehold' %}{% if sort != 'manuel' %}?sorter={{ sort }}{% endif %}">Ryd søgning</a>{% endif %}
+        {% if query %}<a class="button-secondary" href="{{ clear_search_url }}">Ryd søgning</a>{% endif %}
+        <label class="search-bar__sort">
+            <span>Ansvarlig</span>
+            <select name="ansvarlig" onchange="this.form.submit()">
+                <option value="">Alle</option>
+                {% for user in people %}
+                <option value="{{ user.pk }}"{% if user == person %} selected{% endif %}>{{ user|person }}</option>
+                {% endfor %}
+            </select>
+        </label>
         <label class="search-bar__sort">
             <span>Sortér efter</span>
             <select name="sorter" onchange="this.form.submit()">
@@ -115,7 +124,7 @@
                 </ul>
                 {% else %}
                 <p class="board__column-empty">
-                    {% if query %}Ingen match.{% else %}Ingen opgaver her.{% endif %}
+                    {% if query or person %}Ingen match.{% else %}Ingen opgaver her.{% endif %}
                 </p>
                 {% endif %}
             </div>

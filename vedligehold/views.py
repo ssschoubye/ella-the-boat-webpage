@@ -1,9 +1,11 @@
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import F, Q
 from django.db.models.functions import Lower
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.http import urlencode
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
@@ -46,6 +48,17 @@ def board(request):
     if sort not in SORT_ORDERINGS:
         sort = SORT_MANUAL
 
+    # Everyone who could be on a ticket, plus anyone who is on an open one
+    # (a deactivated account keeps its tickets until someone unticks it).
+    people = (
+        get_user_model()
+        .objects.filter(Q(is_active=True) | Q(assigned_tickets__archived=False))
+        .distinct()
+        .order_by("first_name", "username")
+    )
+    # An unknown or mistyped id shows the whole board rather than an empty one.
+    person = next((user for user in people if str(user.pk) == request.GET.get("ansvarlig")), None)
+
     tickets = (
         Ticket.objects.filter(archived=False)
         .order_by(*SORT_ORDERINGS[sort])
@@ -54,6 +67,16 @@ def board(request):
     )
     if query:
         tickets = tickets.filter(Q(title__icontains=query) | Q(description__icontains=query))
+    if person:
+        tickets = tickets.filter(assignees=person)
+
+    # "Ryd søgning" drops the search text and keeps the rest of the view.
+    kept = {}
+    if sort != SORT_MANUAL:
+        kept["sorter"] = sort
+    if person:
+        kept["ansvarlig"] = person.pk
+    clear_search_url = reverse("vedligehold") + (f"?{urlencode(kept)}" if kept else "")
 
     columns = []
     for i, (value, label) in enumerate(STATUS_CHOICES):
@@ -77,7 +100,10 @@ def board(request):
         "sort_choices": SORT_CHOICES,
         # Up/down swaps a card with its neighbour in the stored order, which
         # only makes sense when that is the order, unfiltered, on screen.
-        "can_reorder": sort == SORT_MANUAL and not query,
+        "can_reorder": sort == SORT_MANUAL and not query and not person,
+        "people": people,
+        "person": person,
+        "clear_search_url": clear_search_url,
     }
     return render(request, "vedligehold/board.html", context)
 

@@ -225,6 +225,66 @@ class AssigneeTests(TestCase):
         self.assertFalse(Ticket.objects.get().assignees.exists())
 
 
+class AssigneeFilterTests(TestCase):
+    """?ansvarlig=<id> narrows the board to one person's tickets."""
+
+    def setUp(self):
+        self.anton = User.objects.create_user("anton", first_name="Anton")
+        self.emil = User.objects.create_user("emil", first_name="Emil")
+        self.client.force_login(self.anton)
+        self.shared = Ticket.objects.create(title="Fælles", status=STATUS_IGANG)
+        self.shared.assignees.set([self.anton, self.emil])
+        self.emils = Ticket.objects.create(title="Emils")
+        self.emils.assignees.set([self.emil])
+        self.nobodys = Ticket.objects.create(title="Ingens")
+
+    def titles(self, **params):
+        response = self.client.get(reverse("vedligehold"), params)
+        return sorted(t.title for column in response.context["columns"] for t in column["tickets"])
+
+    def test_one_person_shows_every_ticket_they_are_on(self):
+        self.assertEqual(self.titles(ansvarlig=self.emil.pk), ["Emils", "Fælles"])
+        self.assertEqual(self.titles(ansvarlig=self.anton.pk), ["Fælles"])
+
+    def test_no_choice_shows_everything(self):
+        self.assertEqual(self.titles(), ["Emils", "Fælles", "Ingens"])
+        self.assertEqual(self.titles(ansvarlig=""), ["Emils", "Fælles", "Ingens"])
+
+    def test_an_unknown_person_shows_everything(self):
+        self.assertEqual(self.titles(ansvarlig="999999"), ["Emils", "Fælles", "Ingens"])
+        self.assertEqual(self.titles(ansvarlig="vrøvl"), ["Emils", "Fælles", "Ingens"])
+
+    def test_it_combines_with_search_and_sort(self):
+        self.assertEqual(self.titles(ansvarlig=self.emil.pk, q="Fælles", sorter="titel"), ["Fælles"])
+
+    def test_the_list_offers_people_and_marks_the_chosen_one(self):
+        response = self.client.get(reverse("vedligehold"), {"ansvarlig": self.emil.pk})
+
+        self.assertContains(response, f'<option value="{self.emil.pk}" selected>Emil</option>', html=True)
+        self.assertContains(response, f'<option value="{self.anton.pk}">Anton</option>', html=True)
+
+    def test_a_deactivated_person_is_listed_only_while_on_an_open_ticket(self):
+        self.emil.is_active = False
+        self.emil.save()
+        self.assertIn(self.emil, self.client.get(reverse("vedligehold")).context["people"])
+
+        Ticket.objects.filter(assignees=self.emil).update(archived=True)
+        self.assertNotIn(self.emil, self.client.get(reverse("vedligehold")).context["people"])
+
+    def test_the_arrows_are_hidden_while_filtering(self):
+        other = Ticket.objects.create(title="Emils anden")
+        other.assignees.set([self.emil])
+        url = reverse("vedligehold_ticket_reorder", args=[other.pk])
+
+        self.assertContains(self.client.get(reverse("vedligehold")), url)
+        self.assertNotContains(self.client.get(reverse("vedligehold"), {"ansvarlig": self.emil.pk}), url)
+
+    def test_clearing_the_search_keeps_the_person(self):
+        response = self.client.get(reverse("vedligehold"), {"ansvarlig": self.emil.pk, "q": "x"})
+
+        self.assertEqual(response.context["clear_search_url"], f"/vedligehold/?ansvarlig={self.emil.pk}")
+
+
 class DeadlineTests(TestCase):
     def setUp(self):
         self.client.force_login(User.objects.create_user("anton"))
