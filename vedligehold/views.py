@@ -1,4 +1,7 @@
-from django.db.models import Q
+from django.db import transaction
+from django.db.models import F, Q
+from django.db.models.functions import Lower
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -18,11 +21,37 @@ def _safe_next(request, fallback):
     return fallback
 
 
+SORT_MANUAL = "manuel"
+# The manual order is the one people arrange with the up/down buttons; the
+# others are just ways of looking at the board and store nothing.
+MANUAL_ORDER = ("position", "-updated_at")
+SORT_CHOICES = [
+    (SORT_MANUAL, "Egen rækkefølge"),
+    ("deadline", "Deadline"),
+    ("opdateret", "Senest opdateret"),
+    ("titel", "Titel"),
+]
+SORT_ORDERINGS = {
+    SORT_MANUAL: MANUAL_ORDER,
+    "deadline": (F("deadline").asc(nulls_last=True), *MANUAL_ORDER),
+    "opdateret": ("-updated_at",),
+    "titel": (Lower("title"), *MANUAL_ORDER),
+}
+
+
 def board(request):
     sweep_finished_tickets()
     query = request.GET.get("q", "").strip()
+    sort = request.GET.get("sorter", SORT_MANUAL)
+    if sort not in SORT_ORDERINGS:
+        sort = SORT_MANUAL
 
-    tickets = Ticket.objects.filter(archived=False)
+    tickets = (
+        Ticket.objects.filter(archived=False)
+        .order_by(*SORT_ORDERINGS[sort])
+        .select_related("created_by")
+        .prefetch_related("assignees")
+    )
     if query:
         tickets = tickets.filter(Q(title__icontains=query) | Q(description__icontains=query))
 
@@ -44,6 +73,11 @@ def board(request):
     context = {
         "columns": columns,
         "query": query,
+        "sort": sort,
+        "sort_choices": SORT_CHOICES,
+        # Up/down swaps a card with its neighbour in the stored order, which
+        # only makes sense when that is the order, unfiltered, on screen.
+        "can_reorder": sort == SORT_MANUAL and not query,
     }
     return render(request, "vedligehold/board.html", context)
 
@@ -61,7 +95,9 @@ def ticket_create(request):
             ticket.created_by = request.user
             if ticket.status == STATUS_FAERDIG:
                 ticket.completed_at = timezone.now()
+            ticket.place_first()
             ticket.save()
+            form.save_m2m()
             return redirect("vedligehold_ticket_detail", pk=ticket.pk)
     else:
         form = TicketForm(initial=initial)
@@ -85,6 +121,7 @@ def ticket_edit(request, pk):
             new_status, ticket.status = ticket.status, old_status
             ticket.set_status(new_status)
             ticket.save()
+            form.save_m2m()
             return redirect("vedligehold_ticket_detail", pk=ticket.pk)
     else:
         form = TicketForm(instance=ticket)
@@ -118,6 +155,7 @@ def ticket_detail(request, pk):
 
     context = {
         "ticket": ticket,
+        "assignees": ticket.assignees.order_by("first_name", "username"),
         "comments": ticket.comments.all(),
         "form": form,
         "status_choices": [c for c in STATUS_CHOICES if c[0] != ticket.status],
@@ -133,6 +171,27 @@ def move_ticket(request, pk):
     if new_status in dict(STATUS_CHOICES):
         ticket.set_status(new_status)
         ticket.save()
+    return redirect(_safe_next(request, reverse("vedligehold")))
+
+
+@require_POST
+def reorder_ticket(request, pk):
+    """Swap a ticket with the one above ("op") or below ("ned") in its column."""
+    ticket = get_object_or_404(Ticket, pk=pk, archived=False)
+    step = {"op": -1, "ned": 1}.get(request.POST.get("direction"))
+    if step is None:
+        raise Http404
+    with transaction.atomic():
+        column = list(Ticket.objects.filter(status=ticket.status, archived=False).order_by(*MANUAL_ORDER))
+        index = next(i for i, other in enumerate(column) if other.pk == ticket.pk)
+        target = index + step
+        if 0 <= target < len(column):
+            column[index], column[target] = column[target], column[index]
+            for position, other in enumerate(column):
+                other.position = position
+            # bulk_update leaves updated_at alone: rearranging the board is
+            # not an edit of the ticket.
+            Ticket.objects.bulk_update(column, ["position"])
     return redirect(_safe_next(request, reverse("vedligehold")))
 
 

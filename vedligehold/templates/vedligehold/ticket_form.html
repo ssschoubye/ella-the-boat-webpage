@@ -1,6 +1,12 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}{% if ticket %}Rediger opgave{% else %}Ny opgave{% endif %} &middot; Vedligehold &middot; Ella{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'vendor/flatpickr/flatpickr.min.css' %}">
+<link rel="stylesheet" href="{% static 'css/flatpickr-theme.css' %}">
+{% endblock %}
 
 {% block content %}
 <section class="page-header">
@@ -29,9 +35,49 @@
         {% if form.description.errors %}<p class="form-field__errors">{{ form.description.errors|join:", " }}</p>{% endif %}
     </div>
 
+    <div class="form-field">
+        <label for="{{ form.deadline.id_for_label }}">{{ form.deadline.label }}</label>
+        {{ form.deadline }}
+        <p class="form-field__hint">Valgfri. Lad feltet stå tomt, hvis opgaven ikke har en dato.</p>
+        {% if form.deadline.errors %}<p class="form-field__errors">{{ form.deadline.errors|join:", " }}</p>{% endif %}
+    </div>
+
+    <fieldset class="form-field form-field--choices">
+        <legend>{{ form.assignees.label }}</legend>
+        {{ form.assignees }}
+        <p class="form-field__hint">Valgfri. Sæt kryds ved dem, der står for opgaven.</p>
+        {% if form.assignees.errors %}<p class="form-field__errors">{{ form.assignees.errors|join:", " }}</p>{% endif %}
+    </fieldset>
+
     <div class="form-actions">
         <button type="submit" class="button-primary">{% if ticket %}Gem ændringer{% else %}Opret opgave{% endif %}</button>
         <a class="button-secondary" href="{% if ticket %}{% url 'vedligehold_ticket_detail' ticket.pk %}{% else %}{% url 'vedligehold' %}{% endif %}">Annuller</a>
     </div>
 </form>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'vendor/flatpickr/flatpickr.min.js' %}"></script>
+<script src="{% static 'vendor/flatpickr/l10n_da.js' %}"></script>
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        flatpickr.localize(flatpickr.l10ns.da);
+        document.querySelectorAll(".js-date-picker").forEach(function (el) {
+            var originalId = el.id;
+            var fp = flatpickr(el, {
+                dateFormat: "Y-m-d",
+                altInput: true,
+                altFormat: "j. F Y",
+                // Lets a typed-over or emptied field clear the deadline.
+                allowInput: true,
+            });
+            // The visible input is flatpickr's; move the id so the label
+            // still points at it.
+            if (originalId && fp.altInput) {
+                fp.altInput.id = originalId;
+                el.removeAttribute("id");
+            }
+        });
+    });
+</script>
 {% endblock %}

@@ -1,8 +1,12 @@
+from datetime import date, timedelta
+from importlib import import_module
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
-from .models import STATUS_CHOICES, STATUS_FAERDIG, STATUS_ONSKE, Comment, Ticket
+from .models import STATUS_CHOICES, STATUS_FAERDIG, STATUS_IGANG, STATUS_ONSKE, Comment, Ticket
 
 User = get_user_model()
 
@@ -142,3 +146,287 @@ class BoardMoveTests(TestCase):
             offered = {value for value, _ in column["move_statuses"]}
             expected = {value for value, _ in STATUS_CHOICES} - {column["value"]}
             self.assertEqual(offered, expected, column["label"])
+
+
+class AssigneeTests(TestCase):
+    """Ansvarlige are picked on the form, unlike created_by (ADR 0017)."""
+
+    def setUp(self):
+        self.anton = User.objects.create_user("anton", first_name="Anton")
+        self.emil = User.objects.create_user("emil", first_name="Emil")
+        self.soren = User.objects.create_user("soren", first_name="Søren")
+        self.client.force_login(self.anton)
+
+    def post(self, url, **fields):
+        return self.client.post(url, {"title": "Skifte zinkanode", "description": "", "status": STATUS_ONSKE, **fields})
+
+    def test_a_new_ticket_can_have_several_people(self):
+        self.post(reverse("vedligehold_ticket_create"), assignees=[self.emil.pk, self.soren.pk])
+
+        ticket = Ticket.objects.get()
+        self.assertCountEqual(ticket.assignees.all(), [self.emil, self.soren])
+        self.assertEqual(ticket.created_by, self.anton)
+
+    def test_a_new_ticket_needs_nobody(self):
+        self.post(reverse("vedligehold_ticket_create"))
+
+        self.assertFalse(Ticket.objects.get().assignees.exists())
+
+    def test_editing_can_change_and_clear_them(self):
+        ticket = Ticket.objects.create(title="Skifte zinkanode")
+        ticket.assignees.set([self.emil])
+        url = reverse("vedligehold_ticket_edit", args=[ticket.pk])
+
+        self.post(url, assignees=[self.soren.pk])
+        self.assertCountEqual(ticket.assignees.all(), [self.soren])
+
+        self.post(url)
+        self.assertFalse(ticket.assignees.exists())
+
+    def test_the_board_and_the_ticket_page_name_them(self):
+        ticket = Ticket.objects.create(title="Skifte zinkanode")
+        ticket.assignees.set([self.emil, self.soren])
+
+        board = self.client.get(reverse("vedligehold"))
+        detail = self.client.get(reverse("vedligehold_ticket_detail", args=[ticket.pk]))
+
+        for page in (board, detail):
+            self.assertContains(page, "Emil")
+            self.assertContains(page, "Søren")
+        self.assertContains(detail, "Ansvarlige")
+
+    def test_a_deactivated_account_is_not_offered_on_a_new_ticket(self):
+        self.emil.is_active = False
+        self.emil.save()
+
+        form = self.client.get(reverse("vedligehold_ticket_create")).context["form"]
+
+        self.assertNotIn(self.emil, form.fields["assignees"].queryset)
+        self.assertIn(self.soren, form.fields["assignees"].queryset)
+
+    def test_a_deactivated_account_stays_on_a_ticket_it_already_has(self):
+        ticket = Ticket.objects.create(title="Skifte zinkanode")
+        ticket.assignees.set([self.emil])
+        self.emil.is_active = False
+        self.emil.save()
+
+        self.post(reverse("vedligehold_ticket_edit", args=[ticket.pk]), title="Ny titel", assignees=[self.emil.pk])
+
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.title, "Ny titel")
+        self.assertCountEqual(ticket.assignees.all(), [self.emil])
+
+    def test_deleting_an_account_leaves_the_ticket(self):
+        ticket = Ticket.objects.create(title="Skifte zinkanode")
+        ticket.assignees.set([self.emil])
+
+        self.emil.delete()
+
+        self.assertFalse(Ticket.objects.get().assignees.exists())
+
+
+class DeadlineTests(TestCase):
+    def setUp(self):
+        self.client.force_login(User.objects.create_user("anton"))
+        self.today = timezone.localdate()
+
+    def test_a_deadline_is_saved_from_the_form(self):
+        self.client.post(
+            reverse("vedligehold_ticket_create"),
+            {"title": "Bundmaling", "description": "", "status": STATUS_ONSKE, "deadline": "2027-04-15"},
+        )
+
+        self.assertEqual(Ticket.objects.get().deadline, date(2027, 4, 15))
+
+    def test_a_deadline_is_optional_and_can_be_removed(self):
+        ticket = Ticket.objects.create(title="Bundmaling", deadline=date(2027, 4, 15))
+
+        self.client.post(
+            reverse("vedligehold_ticket_edit", args=[ticket.pk]),
+            {"title": "Bundmaling", "description": "", "status": STATUS_ONSKE, "deadline": ""},
+        )
+
+        ticket.refresh_from_db()
+        self.assertIsNone(ticket.deadline)
+
+    def test_the_edit_form_shows_the_date_in_the_format_the_picker_reads(self):
+        ticket = Ticket.objects.create(title="Bundmaling", deadline=date(2027, 4, 15))
+
+        response = self.client.get(reverse("vedligehold_ticket_edit", args=[ticket.pk]))
+
+        self.assertContains(response, 'value="2027-04-15"')
+
+    def test_overdue_starts_the_day_after_the_deadline(self):
+        yesterday = Ticket(title="x", deadline=self.today - timedelta(days=1))
+        today = Ticket(title="x", deadline=self.today)
+
+        self.assertTrue(yesterday.is_overdue)
+        self.assertFalse(today.is_overdue)
+        self.assertFalse(Ticket(title="x").is_overdue)
+
+    def test_a_finished_or_archived_ticket_is_never_overdue(self):
+        past = self.today - timedelta(days=10)
+
+        self.assertFalse(Ticket(title="x", deadline=past, status=STATUS_FAERDIG).is_overdue)
+        self.assertFalse(Ticket(title="x", deadline=past, archived=True).is_overdue)
+
+    def test_the_board_marks_only_the_overdue_card(self):
+        Ticket.objects.create(title="I god tid", deadline=self.today + timedelta(days=5))
+        on_time = self.client.get(reverse("vedligehold"))
+        self.assertContains(on_time, "board__card-deadline")
+        self.assertNotContains(on_time, "board__card-deadline--overdue")
+
+        Ticket.objects.create(title="For sent", deadline=self.today - timedelta(days=5))
+        self.assertContains(self.client.get(reverse("vedligehold")), "board__card-deadline--overdue", count=1)
+
+
+class OrderingTests(TestCase):
+    def setUp(self):
+        self.client.force_login(User.objects.create_user("anton"))
+
+    def make(self, *titles, status=STATUS_ONSKE):
+        """Tickets in the given top-to-bottom order."""
+        return [Ticket.objects.create(title=title, status=status, position=i) for i, title in enumerate(titles)]
+
+    def column(self, status=STATUS_ONSKE, **params):
+        columns = self.client.get(reverse("vedligehold"), params).context["columns"]
+        tickets = next(c["tickets"] for c in columns if c["value"] == status)
+        return [t.title for t in tickets]
+
+    def move(self, ticket, direction):
+        return self.client.post(reverse("vedligehold_ticket_reorder", args=[ticket.pk]), {"direction": direction})
+
+    def test_a_new_ticket_lands_on_top(self):
+        self.make("A", "B")
+
+        self.client.post(reverse("vedligehold_ticket_create"), {"title": "Ny", "description": "", "status": STATUS_ONSKE})
+
+        self.assertEqual(self.column(), ["Ny", "A", "B"])
+
+    def test_up_and_down_swap_with_the_neighbour(self):
+        a, b, c = self.make("A", "B", "C")
+
+        self.assertRedirects(self.move(c, "op"), reverse("vedligehold"))
+        self.assertEqual(self.column(), ["A", "C", "B"])
+
+        self.move(a, "ned")
+        self.assertEqual(self.column(), ["C", "A", "B"])
+
+    def test_the_ends_stay_put(self):
+        a, b = self.make("A", "B")
+
+        self.move(a, "op")
+        self.move(b, "ned")
+
+        self.assertEqual(self.column(), ["A", "B"])
+
+    def test_reordering_is_not_an_edit(self):
+        a, b = self.make("A", "B")
+        before = Ticket.objects.get(pk=b.pk).updated_at
+
+        self.move(b, "op")
+
+        self.assertEqual(Ticket.objects.get(pk=b.pk).updated_at, before)
+
+    def test_reordering_leaves_other_columns_and_the_archive_alone(self):
+        a, b = self.make("A", "B")
+        (other,) = self.make("Andet", status=STATUS_IGANG)
+        archived = Ticket.objects.create(title="Gammel", archived=True, position=7)
+        other.position = 5
+        other.save()
+
+        self.move(b, "op")
+
+        self.assertEqual(Ticket.objects.get(pk=other.pk).position, 5)
+        self.assertEqual(Ticket.objects.get(pk=archived.pk).position, 7)
+
+    def test_reordering_needs_a_post_and_a_known_direction(self):
+        a, b = self.make("A", "B")
+        url = reverse("vedligehold_ticket_reorder", args=[b.pk])
+
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.post(url, {"direction": "sidelæns"}).status_code, 404)
+        self.assertEqual(self.column(), ["A", "B"])
+
+    def test_an_archived_ticket_cannot_be_reordered(self):
+        archived = Ticket.objects.create(title="Gammel", archived=True)
+
+        self.assertEqual(self.move(archived, "op").status_code, 404)
+
+    def test_a_moved_ticket_lands_on_top_of_its_new_column(self):
+        self.make("A", "B", status=STATUS_IGANG)
+        (ticket,) = self.make("Flyttet")
+
+        self.client.post(reverse("vedligehold_ticket_move", args=[ticket.pk]), {"status": STATUS_IGANG})
+
+        self.assertEqual(self.column(STATUS_IGANG), ["Flyttet", "A", "B"])
+
+    def test_editing_without_changing_status_keeps_the_place(self):
+        a, b = self.make("A", "B")
+
+        self.client.post(
+            reverse("vedligehold_ticket_edit", args=[b.pk]),
+            {"title": "B2", "description": "", "status": STATUS_ONSKE},
+        )
+
+        self.assertEqual(self.column(), ["A", "B2"])
+
+    def test_a_reopened_ticket_lands_on_top(self):
+        self.make("A", "B")
+        archived = Ticket.objects.create(title="Genåbnet", archived=True, position=99)
+
+        self.client.post(reverse("vedligehold_ticket_reopen", args=[archived.pk]))
+
+        self.assertEqual(self.column(), ["Genåbnet", "A", "B"])
+
+    def test_sorting_by_deadline_puts_undated_tickets_last(self):
+        a, b, c = self.make("Ingen dato", "Sent", "Snart")
+        Ticket.objects.filter(pk=b.pk).update(deadline=date(2027, 6, 1))
+        Ticket.objects.filter(pk=c.pk).update(deadline=date(2027, 2, 1))
+
+        self.assertEqual(self.column(sorter="deadline"), ["Snart", "Sent", "Ingen dato"])
+
+    def test_sorting_by_title_ignores_case(self):
+        self.make("båd", "Anker", "cockpit")
+
+        self.assertEqual(self.column(sorter="titel"), ["Anker", "båd", "cockpit"])
+
+    def test_an_unknown_sort_falls_back_to_the_manual_order(self):
+        self.make("B", "A")
+
+        response = self.client.get(reverse("vedligehold"), {"sorter": "vrøvl"})
+
+        self.assertEqual(response.context["sort"], "manuel")
+        self.assertEqual(self.column(sorter="vrøvl"), ["B", "A"])
+
+    def test_the_arrows_only_show_on_the_unfiltered_manual_order(self):
+        a, b = self.make("A", "B")
+        url = reverse("vedligehold_ticket_reorder", args=[a.pk])
+        board = reverse("vedligehold")
+
+        self.assertContains(self.client.get(board), url)
+        self.assertNotContains(self.client.get(board, {"sorter": "titel"}), url)
+        self.assertNotContains(self.client.get(board, {"q": "A"}), url)
+
+    def test_searching_keeps_the_chosen_sort(self):
+        response = self.client.get(reverse("vedligehold"), {"q": "x", "sorter": "titel"})
+
+        self.assertContains(response, '<option value="titel" selected>')
+
+
+class PositionMigrationTests(TestCase):
+    def test_existing_tickets_keep_the_order_the_board_showed(self):
+        number_positions = import_module("vedligehold.migrations.0003_deadline_assignees_position").number_positions
+        now = timezone.now()
+        for title, age, status in [("Ældst", 3, STATUS_ONSKE), ("Nyest", 1, STATUS_ONSKE), ("Midt", 2, STATUS_ONSKE),
+                                   ("Andet", 5, STATUS_IGANG)]:
+            ticket = Ticket.objects.create(title=title, status=status)
+            Ticket.objects.filter(pk=ticket.pk).update(updated_at=now - timedelta(days=age))
+        stamps = dict(Ticket.objects.values_list("title", "updated_at"))
+
+        number_positions(Ticket)
+
+        ordered = Ticket.objects.filter(status=STATUS_ONSKE).order_by("position")
+        self.assertEqual([t.title for t in ordered], ["Nyest", "Midt", "Ældst"])
+        self.assertEqual(Ticket.objects.get(title="Andet").position, 0)
+        self.assertEqual(dict(Ticket.objects.values_list("title", "updated_at")), stamps)

@@ -10,6 +10,7 @@ urlpatterns = [
     path("<int:pk>/rediger/", views.ticket_edit, name="vedligehold_ticket_edit"),
     path("<int:pk>/slet/", views.ticket_delete, name="vedligehold_ticket_delete"),
     path("<int:pk>/flyt/", views.move_ticket, name="vedligehold_ticket_move"),
+    path("<int:pk>/ryk/", views.reorder_ticket, name="vedligehold_ticket_reorder"),
     path("<int:pk>/arkiver/", views.archive_ticket, name="vedligehold_ticket_archive"),
     path("<int:pk>/genaabn/", views.reopen_ticket, name="vedligehold_ticket_reopen"),
 ]

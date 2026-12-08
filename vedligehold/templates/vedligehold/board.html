@@ -16,7 +16,15 @@
     <form method="get" class="search-bar">
         <input type="search" name="q" value="{{ query }}" placeholder="Søg i åbne opgaver&hellip;">
         <button type="submit" class="search-bar__button">Søg</button>
-        {% if query %}<a class="button-secondary" href="{% url 'vedligehold' %}">Ryd søgning</a>{% endif %}
+        {% if query %}<a class="button-secondary" href="{% url 'vedligehold' %}{% if sort != 'manuel' %}?sorter={{ sort }}{% endif %}">Ryd søgning</a>{% endif %}
+        <label class="search-bar__sort">
+            <span>Sortér efter</span>
+            <select name="sorter" onchange="this.form.submit()">
+                {% for value, label in sort_choices %}
+                <option value="{{ value }}"{% if value == sort %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </label>
     </form>
 
     <div class="board__columns">
@@ -31,8 +39,40 @@
                 <ul class="board__card-list">
                     {% for ticket in column.tickets %}
                     <li class="board__card">
-                        <a class="board__card-title" href="{% url 'vedligehold_ticket_detail' ticket.pk %}">{{ ticket.title }}</a>
+                        <div class="board__card-top">
+                            <a class="board__card-title" href="{% url 'vedligehold_ticket_detail' ticket.pk %}">{{ ticket.title }}</a>
+                            {% if can_reorder and column.tickets|length > 1 %}
+                            <div class="board__card-reorder">
+                                {% if not forloop.first %}
+                                <form method="post" action="{% url 'vedligehold_ticket_reorder' ticket.pk %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                    <input type="hidden" name="direction" value="op">
+                                    <button type="submit" class="board__move-btn board__move-btn--small" title="Ryk op" aria-label="Ryk {{ ticket.title }} op">&uarr;</button>
+                                </form>
+                                {% endif %}
+                                {% if not forloop.last %}
+                                <form method="post" action="{% url 'vedligehold_ticket_reorder' ticket.pk %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                    <input type="hidden" name="direction" value="ned">
+                                    <button type="submit" class="board__move-btn board__move-btn--small" title="Ryk ned" aria-label="Ryk {{ ticket.title }} ned">&darr;</button>
+                                </form>
+                                {% endif %}
+                            </div>
+                            {% endif %}
+                        </div>
                         {% if ticket.description %}<p class="board__card-desc">{{ ticket.description|truncatewords:16 }}</p>{% endif %}
+                        {% if ticket.deadline %}
+                        <p class="board__card-deadline{% if ticket.is_overdue %} board__card-deadline--overdue{% endif %}">
+                            Deadline {{ ticket.deadline|date:"j. M Y" }}{% if ticket.is_overdue %} &middot; overskredet{% endif %}
+                        </p>
+                        {% endif %}
+                        {% if ticket.assignees.all %}
+                        <p class="board__card-assignees">
+                            Ansvarlig: {% for user in ticket.assignees.all %}{{ user|person }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                        </p>
+                        {% endif %}
                         <p class="board__card-meta">
                             {{ ticket.updated_at|date:"j. M" }}
                             {% if ticket.created_by %}&middot; {{ ticket.created_by|person }}{% endif %}

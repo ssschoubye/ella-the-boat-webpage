@@ -1014,6 +1014,7 @@ a { color: inherit; }
    column and overflows the card unless the native appearance is dropped. */
 .form-field input.flatpickr-mobile,
 .form-field input.js-datetime-picker,
+.form-field input.js-date-picker,
 .form-field input.flatpickr-input {
     display: block;
     width: 100%;
@@ -1033,6 +1034,56 @@ a { color: inherit; }
     color: #8a93a0;
     background: transparent;
     cursor: default;
+}
+
+/* A group of checkboxes (Ansvarlige on a ticket). */
+.form-field--choices {
+    border: none;
+    padding: 0;
+    margin-left: 0;
+    margin-right: 0;
+    min-width: 0;
+}
+
+.form-field--choices legend {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--ink);
+    padding: 0;
+    margin-bottom: 0.35rem;
+}
+
+.form-field--choices > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.form-field--choices label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-weight: 500;
+    font-size: 0.9rem;
+    padding: 0.4rem 0.8rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--cream);
+    cursor: pointer;
+}
+
+.form-field--choices label:has(input:checked) {
+    border-color: var(--sea);
+    background: rgba(19, 64, 116, 0.08);
+    color: var(--sea);
+}
+
+.form-field--choices input[type="checkbox"] {
+    width: 1rem;
+    height: 1rem;
+    padding: 0;
+    margin: 0;
+    accent-color: var(--sea);
 }
 
 .form-field__errors {
@@ -1310,6 +1361,32 @@ body.event-modal-open {
 
 .search-bar__button:hover {
     background: var(--navy);
+}
+
+.search-bar__sort {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-left: auto;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #5a6472;
+}
+
+.search-bar__sort select {
+    font-family: var(--font-body);
+    font-size: 0.9rem;
+    padding: 0.5rem 0.9rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--ink);
+    cursor: pointer;
+}
+
+.search-bar__sort select:focus {
+    outline: none;
+    border-color: var(--sea-light);
 }
 
 .archive__empty {
@@ -1814,12 +1891,57 @@ body.lightbox-open {
     box-shadow: 0 4px 14px rgba(11, 37, 69, 0.1);
 }
 
+.board__card-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    margin-bottom: 0.3rem;
+}
+
 .board__card-title {
     display: block;
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-weight: 600;
     color: var(--ink);
     text-decoration: none;
-    margin-bottom: 0.3rem;
+}
+
+.board__card-reorder {
+    display: flex;
+    gap: 0.25rem;
+    flex-shrink: 0;
+}
+
+.board__card-reorder form {
+    margin: 0;
+}
+
+.board__card-deadline {
+    display: inline-block;
+    margin: 0 0 0.4rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--sea);
+    background: rgba(19, 64, 116, 0.08);
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+}
+
+.board__card-deadline--overdue,
+.ticket__overdue {
+    color: #a32424;
+}
+
+.board__card-deadline--overdue {
+    background: rgba(163, 36, 36, 0.1);
+}
+
+.board__card-assignees {
+    margin: 0 0 0.4rem;
+    font-size: 0.8rem;
+    color: #5a6472;
 }
 
 .board__card-title:hover {
@@ -1872,6 +1994,12 @@ body.lightbox-open {
     background: var(--sea);
     border-color: var(--sea);
     color: #fff;
+}
+
+.board__move-btn--small {
+    width: 1.5rem;
+    height: 1.5rem;
+    font-size: 0.8rem;
 }
 
 .board__move-jump {

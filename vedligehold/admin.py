@@ -10,7 +10,8 @@ class CommentInline(admin.TabularInline):
 
 @admin.register(Ticket)
 class TicketAdmin(admin.ModelAdmin):
-    list_display = ("title", "status", "created_by", "archived", "updated_at")
-    list_filter = ("status", "archived", "created_by")
+    list_display = ("title", "status", "created_by", "deadline", "archived", "updated_at")
+    list_filter = ("status", "archived", "created_by", "assignees")
+    filter_horizontal = ("assignees",)
     search_fields = ("title", "description")
     inlines = [CommentInline]
