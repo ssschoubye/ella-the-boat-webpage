@@ -40,7 +40,7 @@ Environment variables (defaults are right for `ella.molder.app`):
 | `DJANGO_TIME_ZONE` | `Europe/Copenhagen` | |
 | `DJANGO_GITHUB_TOKEN` | empty | Optional. Comes from sops. With it, each suggestion at `/forslag/` is filed as a GitHub issue ([ADR 0016](adr/0016-forslag-and-github-issues.md)); without it they are only saved |
 | `DJANGO_GITHUB_REPO` | `ssschoubye/ella-the-boat-webpage` | Where the issues go |
-| `DJANGO_GITHUB_LABEL` | `forslag` | Label put on each issue. Create it once in the repo. Empty for none |
+| `DJANGO_GITHUB_LABEL` | `forslag` | Label put on each issue, next to its priority label (`prioritet: lav`, `prioritet: medium` or `prioritet: høj`). Create all four once in the repo. Empty for no labels at all |
 
 ---
 
@@ -161,7 +161,8 @@ say the file holds exactly one key (`secrets/ella.sops.yaml.example`,
 To make the token: GitHub → *Settings → Developer settings → Fine-grained
 tokens → Generate new token*. Repository access: *Only select repositories* →
 `ella-the-boat-webpage`. Permissions: *Issues* → *Read and write*. Then create
-a label called `forslag` in the repo.
+a label called `forslag` in the repo, and the three priority labels
+`prioritet: lav`, `prioritet: medium` and `prioritet: høj`.
 
 ### 4. Backup pre-hook
 

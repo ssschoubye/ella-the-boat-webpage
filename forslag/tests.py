@@ -11,11 +11,15 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .github import FILING, file_issue
-from .models import STATUS_FAERDIG, STATUS_NY, Suggestion
+from .models import PRIORITY_HOEJ, PRIORITY_LAV, STATUS_FAERDIG, STATUS_NY, Suggestion
 
 User = get_user_model()
 
-POST = {"title": "Vejrudsigt på forsiden", "description": "Så man kan se vinden før man booker."}
+POST = {
+    "title": "Vejrudsigt på forsiden",
+    "description": "Så man kan se vinden før man booker.",
+    "priority": "medium",
+}
 
 
 def github_answers(number=7):
@@ -80,6 +84,45 @@ class AttributionTests(ForslagTestCase):
         self.assertNotContains(page, 'name="status"')
 
 
+class PriorityTests(ForslagTestCase):
+    def test_the_member_chooses_the_priority(self):
+        self.client.post(reverse("forslag_create"), {**POST, "priority": PRIORITY_HOEJ})
+
+        self.assertEqual(Suggestion.objects.get().priority, PRIORITY_HOEJ)
+
+    def test_the_form_offers_the_three_levels_with_lav_chosen(self):
+        page = self.client.get(reverse("forslag_create"))
+
+        self.assertContains(page, "Lav - Når Søren lige får tid til det")
+        self.assertContains(page, "Medium - Søren burde prioritere det her")
+        self.assertContains(page, "Høj - Studiet kan vente, det her skal laves nu!")
+        self.assertEqual(page.context["form"]["priority"].value(), PRIORITY_LAV)
+
+    def test_a_missing_or_unknown_priority_is_refused(self):
+        for bad in ({}, {"priority": "akut"}):
+            with self.subTest(bad=bad):
+                data = {k: v for k, v in POST.items() if k != "priority"}
+                response = self.client.post(reverse("forslag_create"), {**data, **bad})
+
+                self.assertEqual(response.status_code, 200)
+                self.assertFalse(Suggestion.objects.exists())
+
+    def test_the_list_shows_the_priority(self):
+        Suggestion.objects.create(title="Mørkt tema", description="Aften.", priority=PRIORITY_HOEJ)
+
+        self.assertContains(self.client.get(reverse("forslag")), "Prioritet: Høj")
+
+    @override_settings(GITHUB_TOKEN="github_pat_test")
+    def test_each_priority_has_its_own_github_label(self):
+        expected = {"lav": "prioritet: lav", "medium": "prioritet: medium", "hoej": "prioritet: høj"}
+        for priority, label in expected.items():
+            with self.subTest(priority=priority):
+                Suggestion.objects.all().delete()
+                self.client.post(reverse("forslag_create"), {**POST, "priority": priority})
+
+                self.assertEqual(self.sent()[1]["labels"], ["forslag", label])
+
+
 class ListTests(ForslagTestCase):
     def test_everyone_sees_everyones_suggestions(self):
         Suggestion.objects.create(title="Mørkt tema", description="Til aftenbrug.", created_by=self.someone_else)
@@ -140,7 +183,7 @@ class GitHubIssueTests(ForslagTestCase):
         self.assertEqual(request.get_header("Authorization"), "Bearer github_pat_test")
         self.assertEqual(payload["title"], POST["title"])
         self.assertIn(POST["description"], payload["body"])
-        self.assertEqual(payload["labels"], ["forslag"])
+        self.assertEqual(payload["labels"], ["forslag", "prioritet: medium"])
 
     def test_the_request_has_a_timeout(self):
         """Without one a hung connection would hold a gunicorn worker."""
@@ -238,7 +281,7 @@ class GitHubIssueTests(ForslagTestCase):
         """They would notify strangers and mark other issues on a public repo."""
         self.client.post(
             reverse("forslag_create"),
-            {"title": "Spørg @emil om #12", "description": "Se @ssschoubye/venner og #3."},
+            {**POST, "title": "Spørg @emil om #12", "description": "Se @ssschoubye/venner og #3."},
         )
 
         _, payload = self.sent()
