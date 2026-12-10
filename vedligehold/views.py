@@ -1,6 +1,10 @@
-from django.db.models import Q
+from django.contrib.auth import get_user_model
+from django.db import transaction
+from django.db.models import F, Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.http import urlencode
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
@@ -18,22 +22,83 @@ def _safe_next(request, fallback):
     return fallback
 
 
+SORT_MANUAL = "manuel"
+# The manual order is the one people arrange with the up/down buttons; the
+# others are just ways of looking at the board and store nothing.
+MANUAL_ORDER = ("position", "-updated_at")
+SORT_CHOICES = [
+    (SORT_MANUAL, "Egen rækkefølge"),
+    ("deadline", "Deadline"),
+    ("opdateret", "Senest opdateret"),
+    ("titel", "Titel"),
+]
+SORT_ORDERINGS = {
+    SORT_MANUAL: MANUAL_ORDER,
+    "deadline": (F("deadline").asc(nulls_last=True), *MANUAL_ORDER),
+    "opdateret": ("-updated_at",),
+    # Sorted in Python by danish_sort_key: SQLite's lower() and ordering only
+    # know ASCII, which puts Å before a and å before æ.
+    "titel": MANUAL_ORDER,
+}
+
+# "{|}" are the three characters after "z", so æ, ø and å sort last, in the
+# order of the Danish alphabet.
+_DANISH_LETTERS = str.maketrans("æøå", "{|}")
+
+
+def danish_sort_key(text):
+    return text.casefold().translate(_DANISH_LETTERS)
+
+
 def board(request):
     sweep_finished_tickets()
     query = request.GET.get("q", "").strip()
+    sort = request.GET.get("sorter", SORT_MANUAL)
+    if sort not in SORT_ORDERINGS:
+        sort = SORT_MANUAL
 
-    tickets = Ticket.objects.filter(archived=False)
+    # Everyone who could be on a ticket, plus anyone who is on an open one
+    # (a deactivated account keeps its tickets until someone unticks it).
+    people = (
+        get_user_model()
+        .objects.filter(Q(is_active=True) | Q(assigned_tickets__archived=False))
+        .distinct()
+        .order_by("first_name", "username")
+    )
+    # An unknown or mistyped id shows the whole board rather than an empty one.
+    person = next((user for user in people if str(user.pk) == request.GET.get("ansvarlig")), None)
+
+    tickets = (
+        Ticket.objects.filter(archived=False)
+        .order_by(*SORT_ORDERINGS[sort])
+        .select_related("created_by")
+        .prefetch_related("assignees")
+    )
     if query:
         tickets = tickets.filter(Q(title__icontains=query) | Q(description__icontains=query))
+    if person:
+        tickets = tickets.filter(assignees=person)
+
+    # "Ryd søgning" drops the search text and keeps the rest of the view.
+    kept = {}
+    if sort != SORT_MANUAL:
+        kept["sorter"] = sort
+    if person:
+        kept["ansvarlig"] = person.pk
+    clear_search_url = reverse("vedligehold") + (f"?{urlencode(kept)}" if kept else "")
 
     columns = []
     for i, (value, label) in enumerate(STATUS_CHOICES):
         prev_status = STATUS_CHOICES[i - 1] if i > 0 else None
         next_status = STATUS_CHOICES[i + 1] if i < len(STATUS_CHOICES) - 1 else None
+        column_tickets = tickets.filter(status=value)
+        if sort == "titel":
+            # sorted() is stable, so equal titles keep the manual order.
+            column_tickets = sorted(column_tickets, key=lambda ticket: danish_sort_key(ticket.title))
         columns.append({
             "value": value,
             "label": label,
-            "tickets": tickets.filter(status=value),
+            "tickets": column_tickets,
             "prev_status": prev_status,
             "next_status": next_status,
             # Every other column, neighbours included: the arrows are a
@@ -44,6 +109,14 @@ def board(request):
     context = {
         "columns": columns,
         "query": query,
+        "sort": sort,
+        "sort_choices": SORT_CHOICES,
+        # Up/down swaps a card with its neighbour in the stored order, which
+        # only makes sense when that is the order, unfiltered, on screen.
+        "can_reorder": sort == SORT_MANUAL and not query and not person,
+        "people": people,
+        "person": person,
+        "clear_search_url": clear_search_url,
     }
     return render(request, "vedligehold/board.html", context)
 
@@ -61,7 +134,9 @@ def ticket_create(request):
             ticket.created_by = request.user
             if ticket.status == STATUS_FAERDIG:
                 ticket.completed_at = timezone.now()
+            ticket.place_first()
             ticket.save()
+            form.save_m2m()
             return redirect("vedligehold_ticket_detail", pk=ticket.pk)
     else:
         form = TicketForm(initial=initial)
@@ -85,6 +160,7 @@ def ticket_edit(request, pk):
             new_status, ticket.status = ticket.status, old_status
             ticket.set_status(new_status)
             ticket.save()
+            form.save_m2m()
             return redirect("vedligehold_ticket_detail", pk=ticket.pk)
     else:
         form = TicketForm(instance=ticket)
@@ -118,6 +194,7 @@ def ticket_detail(request, pk):
 
     context = {
         "ticket": ticket,
+        "assignees": ticket.assignees.order_by("first_name", "username"),
         "comments": ticket.comments.all(),
         "form": form,
         "status_choices": [c for c in STATUS_CHOICES if c[0] != ticket.status],
@@ -137,6 +214,29 @@ def move_ticket(request, pk):
 
 
 @require_POST
+def reorder_ticket(request, pk):
+    """Swap a ticket with the one above ("op") or below ("ned") in its column."""
+    step = {"op": -1, "ned": 1}.get(request.POST.get("direction"))
+    if step is None:
+        raise Http404
+    with transaction.atomic():
+        ticket = get_object_or_404(Ticket, pk=pk, archived=False)
+        column = list(Ticket.objects.filter(status=ticket.status, archived=False).order_by(*MANUAL_ORDER))
+        # None if someone moved or archived the ticket in the meantime; then
+        # there is nothing to swap and the board is simply shown again.
+        index = next((i for i, other in enumerate(column) if other.pk == ticket.pk), None)
+        target = None if index is None else index + step
+        if target is not None and 0 <= target < len(column):
+            column[index], column[target] = column[target], column[index]
+            for position, other in enumerate(column):
+                other.position = position
+            # bulk_update leaves updated_at alone: rearranging the board is
+            # not an edit of the ticket.
+            Ticket.objects.bulk_update(column, ["position"])
+    return redirect(_safe_next(request, reverse("vedligehold")))
+
+
+@require_POST
 def archive_ticket(request, pk):
     ticket = get_object_or_404(Ticket, pk=pk)
     ticket.archive()
@@ -147,8 +247,11 @@ def archive_ticket(request, pk):
 @require_POST
 def reopen_ticket(request, pk):
     ticket = get_object_or_404(Ticket, pk=pk)
-    ticket.reopen()
-    ticket.save()
+    # A stale page or a double submit can ask for a ticket that is already
+    # open; reopening it again would move it to the top and reset completed_at.
+    if ticket.archived:
+        ticket.reopen()
+        ticket.save()
     return redirect(_safe_next(request, reverse("vedligehold_ticket_detail", args=[pk])))
 
 

@@ -24,6 +24,18 @@
             <dt>Opdateret</dt>
             <dd>{{ ticket.updated_at|date:"j. M Y H:i" }}</dd>
         </div>
+        {% if ticket.deadline %}
+        <div>
+            <dt>Deadline</dt>
+            <dd{% if ticket.is_overdue %} class="ticket__overdue"{% endif %}>{{ ticket.deadline|date:"j. M Y" }}{% if ticket.is_overdue %} &middot; overskredet{% endif %}</dd>
+        </div>
+        {% endif %}
+        {% if assignees %}
+        <div>
+            <dt>Ansvarlig{{ assignees|pluralize:"e" }}</dt>
+            <dd>{% for user in assignees %}{{ user|person }}{% if not forloop.last %}, {% endif %}{% endfor %}</dd>
+        </div>
+        {% endif %}
         {% if sweep_date %}
         <div>
             <dt>Arkiveres automatisk</dt>

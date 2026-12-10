@@ -44,6 +44,18 @@ class Ticket(models.Model):
     completed_at = models.DateTimeField(null=True, blank=True)
     archived = models.BooleanField(default=False)
     archived_at = models.DateTimeField(null=True, blank=True)
+    deadline = models.DateField("Deadline", null=True, blank=True)
+    # Unlike created_by this is chosen on the form: it says who is asked to do
+    # the work, not who did something (ADR 0017).
+    assignees = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Ansvarlige",
+        blank=True,
+        related_name="assigned_tickets",
+    )
+    # The hand-made order within a board column; lowest is on top. Values only
+    # mean something relative to the other tickets with the same status.
+    position = models.IntegerField(default=0, db_index=True)
 
     class Meta:
         ordering = ["-updated_at"]
@@ -56,7 +68,28 @@ class Ticket(models.Model):
             self.completed_at = timezone.now()
         elif new_status != STATUS_FAERDIG:
             self.completed_at = None
+        changed = new_status != self.status
         self.status = new_status
+        if changed:
+            self.place_first()
+
+    def place_first(self):
+        """Put the ticket on top of its column. Does not save."""
+        lowest = (
+            Ticket.objects.filter(status=self.status, archived=False)
+            .exclude(pk=self.pk)
+            .aggregate(lowest=models.Min("position"))["lowest"]
+        )
+        self.position = 0 if lowest is None else lowest - 1
+
+    @property
+    def is_overdue(self):
+        return (
+            self.deadline is not None
+            and not self.archived
+            and self.status != STATUS_FAERDIG
+            and self.deadline < timezone.localdate()
+        )
 
     def archive(self):
         self.archived = True
@@ -67,6 +100,7 @@ class Ticket(models.Model):
         self.archived_at = None
         if self.status == STATUS_FAERDIG:
             self.completed_at = timezone.now()
+        self.place_first()
 
 
 class Comment(models.Model):

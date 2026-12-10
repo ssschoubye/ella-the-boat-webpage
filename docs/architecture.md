@@ -37,13 +37,14 @@ repo. This repo owns only the image.
 | `adgang` | `/invitation/<token>/` | Single-use invitation links. The signup form lives on the link itself, which is the only way an account is created ([ADR 0014](adr/0014-invite-links-and-passwords.md)) |
 | `booking` | `/kalender/` | Month/week/list calendar of trips; repeating trips are stored as separate rows sharing a `series_id` |
 | `filarkiv` | `/filarkiv/` | Folders under two fixed roots, Billeder and Filer; upload, search, move and download files (max 25 MB). Pictures show as a thumbnail grid with a viewer ([ADR 0015](adr/0015-filarkiv-folders-and-inline-images.md)); everything is only reachable through logged-in views |
-| `vedligehold` | `/vedligehold/` | Maintenance tickets on a board with comments; finished tickets archive themselves after 30 days |
+| `vedligehold` | `/vedligehold/` | Maintenance tickets on a board with comments; finished tickets archive themselves after 30 days. A ticket can have a deadline and one or more ansvarlige ([ADR 0017](adr/0017-ansvarlige-on-tickets.md)), and each column has a hand-made order |
 | `forslag` | `/forslag/` | Members suggest changes to the site. Each is saved, listed for everyone with a status, and filed as an issue in the GitHub repo: the site's only outbound request ([ADR 0016](adr/0016-forslag-and-github-issues.md)) |
 
 All four feature apps record "who" as a foreign key to the signed-in
 account, set by the view and absent from the forms
 ([ADR 0011](adr/0011-records-linked-to-accounts.md)). Templates render one
-through the `person` filter in `core/templatetags/people.py`.
+through the `person` filter in `core/templatetags/people.py`. The ansvarlige
+on a ticket are the exception: they are an assignment, picked on the form.
 
 ## Settings
 
