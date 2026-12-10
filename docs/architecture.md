@@ -38,8 +38,9 @@ repo. This repo owns only the image.
 | `booking` | `/kalender/` | Month/week/list calendar of trips; repeating trips are stored as separate rows sharing a `series_id` |
 | `filarkiv` | `/filarkiv/` | Folders under two fixed roots, Billeder and Filer; upload, search, move and download files (max 25 MB). Pictures show as a thumbnail grid with a viewer ([ADR 0015](adr/0015-filarkiv-folders-and-inline-images.md)); everything is only reachable through logged-in views |
 | `vedligehold` | `/vedligehold/` | Maintenance tickets on a board with comments; finished tickets archive themselves after 30 days |
+| `forslag` | `/forslag/` | Members suggest changes to the site. Each is saved, listed for everyone with a status, and filed as an issue in the GitHub repo: the site's only outbound request ([ADR 0016](adr/0016-forslag-and-github-issues.md)) |
 
-All three feature apps record "who" as a foreign key to the signed-in
+All four feature apps record "who" as a foreign key to the signed-in
 account, set by the view and absent from the forms
 ([ADR 0011](adr/0011-records-linked-to-accounts.md)). Templates render one
 through the `person` filter in `core/templatetags/people.py`.
@@ -53,7 +54,7 @@ through the `person` filter in `core/templatetags/people.py`.
 
 Production configuration comes from environment variables. Only
 `DJANGO_SECRET_KEY` has to be set; the rest default to the home-server
-values. See [deployment.md](deployment.md#what-the-image-does).
+values, and `DJANGO_GITHUB_TOKEN` is optional. See [deployment.md](deployment.md#what-the-image-does).
 
 ## Build and release
 

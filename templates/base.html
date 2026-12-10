@@ -32,6 +32,7 @@
                         <a href="{% url 'filarkiv' %}">Filarkiv</a>
                         <a href="{% url 'vedligehold' %}">Vedligehold</a>
                         <a href="{% url 'skader' %}">Skader</a>
+                        <a href="{% url 'forslag' %}">Forslag</a>
                     </nav>
                     <form method="post" action="{% url 'logout' %}" class="logout-form">
                         {% csrf_token %}

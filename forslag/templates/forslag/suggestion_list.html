@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% load people %}
+
+{% block title %}Forslag &middot; Ella{% endblock %}
+
+{% block content %}
+<section class="page-header page-header--split">
+    <div>
+        <p class="page-header__eyebrow">Forslag</p>
+        <h1>Forslag til siden</h1>
+    </div>
+    <a class="button-primary" href="{% url 'forslag_create' %}">Nyt forslag</a>
+</section>
+
+<section class="board-archive">
+    {% if suggestions %}
+    <ul class="board-archive__list">
+        {% for suggestion in suggestions %}
+        <li class="board-archive__item suggestion">
+            <div class="board-archive__info">
+                <h2 class="board-archive__title suggestion__title">{{ suggestion.title }}</h2>
+                <p class="suggestion__description">{{ suggestion.description|linebreaksbr }}</p>
+                <p class="board-archive__meta">
+                    {{ suggestion.created_by|person }}
+                    &middot; {{ suggestion.created_at|date:"j. M Y" }}
+                    {% if user.is_staff and suggestion.github_issue_url %}
+                    &middot; <a href="{{ suggestion.github_issue_url }}" target="_blank" rel="noopener">GitHub #{{ suggestion.github_issue_number }}</a>
+                    {% endif %}
+                </p>
+            </div>
+            <span class="suggestion__status suggestion__status--{{ suggestion.status }}">{{ suggestion.get_status_display }}</span>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="archive__empty">Der er ingen forslag endnu. Mangler du noget på siden, så skriv det her.</p>
+    {% endif %}
+</section>
+{% endblock %}

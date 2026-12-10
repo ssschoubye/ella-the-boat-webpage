@@ -2139,6 +2139,54 @@ body.lightbox-open {
     flex-shrink: 0;
 }
 
+/* Forslag list (built on the board-archive list above) */
+
+.suggestion {
+    align-items: flex-start;
+}
+
+.suggestion__title {
+    font-family: var(--font-body);
+    font-size: 1rem;
+    margin: 0 0 0.3rem;
+}
+
+.suggestion__title:hover {
+    color: var(--ink);
+}
+
+.suggestion__description {
+    margin: 0 0 0.5rem;
+    font-size: 0.92rem;
+    overflow-wrap: anywhere;
+}
+
+.suggestion__status {
+    flex-shrink: 0;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.2rem 0.65rem;
+    border-radius: 999px;
+    white-space: nowrap;
+    background: rgba(74, 123, 166, 0.14);
+    color: var(--sea);
+}
+
+.suggestion__status--planlagt {
+    background: rgba(201, 138, 62, 0.18);
+    color: var(--wood-dark);
+}
+
+.suggestion__status--faerdig {
+    background: rgba(46, 125, 80, 0.15);
+    color: #23683f;
+}
+
+.suggestion__status--afvist {
+    background: rgba(28, 37, 48, 0.08);
+    color: #6b7480;
+}
+
 /* Footer */
 
 .site-footer {

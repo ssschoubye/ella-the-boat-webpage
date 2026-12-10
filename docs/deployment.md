@@ -38,6 +38,9 @@ Environment variables (defaults are right for `ella.molder.app`):
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | `https://ella.molder.app` | |
 | `DJANGO_DATA_DIR` | `/data` | |
 | `DJANGO_TIME_ZONE` | `Europe/Copenhagen` | |
+| `DJANGO_GITHUB_TOKEN` | empty | Optional. Comes from sops. With it, each suggestion at `/forslag/` is filed as a GitHub issue ([ADR 0016](adr/0016-forslag-and-github-issues.md)); without it they are only saved |
+| `DJANGO_GITHUB_REPO` | `ssschoubye/ella-the-boat-webpage` | Where the issues go |
+| `DJANGO_GITHUB_LABEL` | `forslag` | Label put on each issue. Create it once in the repo. Empty for none |
 
 ---
 
@@ -135,11 +138,30 @@ Back up the snapshot, not the live database, by adding this to
 #   openssl rand -base64 48
 
 DJANGO_SECRET_KEY: CHANGE_ME_ELLA_DJANGO_SECRET_KEY
+
+# Optional. A fine-grained GitHub token for the ella-the-boat-webpage repo
+# with "Issues: read and write" and nothing else. Leave the line out and
+# suggestions are saved on the site but not filed as issues.
+DJANGO_GITHUB_TOKEN: CHANGE_ME_ELLA_GITHUB_TOKEN
 ```
 
-That is the only secret the site needs — there is no identity provider and no
-SMTP ([ADR 0014](adr/0014-invite-links-and-passwords.md)). Rotating it logs
+`DJANGO_SECRET_KEY` is the only secret the site needs to run — there is no
+identity provider and no SMTP
+([ADR 0014](adr/0014-invite-links-and-passwords.md)). Rotating it logs
 everyone out and nothing else.
+
+`DJANGO_GITHUB_TOKEN` is the second, and optional
+([ADR 0016](adr/0016-forslag-and-github-issues.md)). Every flat key in the
+sops file becomes a line in `ella.env`, so adding it there is all the wiring
+it needs; no compose or group_vars change. The comments in home-server that
+say the file holds exactly one key (`secrets/ella.sops.yaml.example`,
+`stacks/sites/ella/compose.yml` and `README.md`, `docs/secrets.md`,
+`group_vars/all.yml`, `CLAUDE.md`) should be updated when it is added.
+
+To make the token: GitHub → *Settings → Developer settings → Fine-grained
+tokens → Generate new token*. Repository access: *Only select repositories* →
+`ella-the-boat-webpage`. Permissions: *Issues* → *Read and write*. Then create
+a label called `forslag` in the repo.
 
 ### 4. Backup pre-hook
 
@@ -280,7 +302,7 @@ curl -i localhost:8080/healthz/
 An invitation link where the person picks any email address and a password,
 and that is the only way an account is created
 ([ADR 0014](adr/0014-invite-links-and-passwords.md)). No Cloudflare Access, no
-identity provider, no outbound email, and nothing to set up beyond
+identity provider, no outbound email, and nothing sign-on needs beyond
 `DJANGO_SECRET_KEY`. How it works is in [security.md](security.md); inviting
 and removing people is in
 [operations.md](operations.md#adding-a-person).

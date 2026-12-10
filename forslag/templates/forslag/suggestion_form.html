@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}Nyt forslag &middot; Forslag &middot; Ella{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <p class="page-header__eyebrow">Forslag</p>
+    <h1>Nyt forslag</h1>
+</section>
+
+<form method="post" class="form-card">
+    {% csrf_token %}
+
+    <div class="form-field">
+        <label for="{{ form.title.id_for_label }}">{{ form.title.label }}</label>
+        {{ form.title }}
+        {% if form.title.errors %}<p class="form-field__errors">{{ form.title.errors|join:", " }}</p>{% endif %}
+    </div>
+
+    <div class="form-field">
+        <label for="{{ form.description.id_for_label }}">{{ form.description.label }}</label>
+        {{ form.description }}
+        <p class="form-field__hint">Teksten bliver lagt offentligt på GitHub uden dit navn, så skriv ikke noget privat.</p>
+        {% if form.description.errors %}<p class="form-field__errors">{{ form.description.errors|join:", " }}</p>{% endif %}
+    </div>
+
+    <div class="form-actions">
+        <button type="submit" class="button-primary">Send forslag</button>
+        <a class="button-secondary" href="{% url 'forslag' %}">Annuller</a>
+    </div>
+</form>
+{% endblock %}
