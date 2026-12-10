@@ -44,11 +44,15 @@ def is_configured():
     return bool(settings.GITHUB_TOKEN)
 
 
-def create_issue(title, body):
-    """Create one issue and return (number, html_url). Raises GitHubError."""
+def create_issue(title, body, extra_labels=()):
+    """Create one issue and return (number, html_url). Raises GitHubError.
+
+    extra_labels go next to settings.GITHUB_LABEL. With that setting empty the
+    issue gets no labels at all.
+    """
     payload = {"title": title, "body": body}
     if settings.GITHUB_LABEL:
-        payload["labels"] = [settings.GITHUB_LABEL]
+        payload["labels"] = [settings.GITHUB_LABEL, *extra_labels]
 
     try:
         request = Request(
@@ -133,7 +137,12 @@ def file_issue(suggestion):
 
     try:
         try:
-            number, url = create_issue(public_text(suggestion.title), issue_body(suggestion))
+            priority_label = suggestion.github_priority_label
+            number, url = create_issue(
+                public_text(suggestion.title),
+                issue_body(suggestion),
+                extra_labels=[priority_label] if priority_label else [],
+            )
         except GitHubError:
             raise
         except Exception as error:

@@ -14,9 +14,9 @@ ACTION_SECONDS = 15
 
 @admin.register(Suggestion)
 class SuggestionAdmin(admin.ModelAdmin):
-    list_display = ("title", "status", "created_by", "created_at", "github_issue")
+    list_display = ("title", "status", "priority", "created_by", "created_at", "github_issue")
     list_editable = ("status",)
-    list_filter = ("status", "created_by")
+    list_filter = ("status", "priority", "created_by")
     search_fields = ("title", "description")
     readonly_fields = ("github_issue_number", "github_issue_url", "github_error")
     actions = ["create_github_issues"]

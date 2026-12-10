@@ -1078,6 +1078,13 @@ a { color: inherit; }
     color: var(--sea);
 }
 
+/* One choice per line, for options that are whole sentences (Prioritet). */
+.form-field--stacked > div {
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.form-field--choices input[type="radio"],
 .form-field--choices input[type="checkbox"] {
     width: 1rem;
     height: 1rem;
@@ -2302,6 +2309,34 @@ body.lightbox-open {
     white-space: nowrap;
     background: rgba(74, 123, 166, 0.14);
     color: var(--sea);
+}
+
+.suggestion__badges {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.35rem;
+}
+
+.suggestion__priority {
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.2rem 0.65rem;
+    border-radius: 999px;
+    white-space: nowrap;
+    background: rgba(28, 37, 48, 0.08);
+    color: #6b7480;
+}
+
+.suggestion__priority--medium {
+    background: rgba(201, 138, 62, 0.18);
+    color: var(--wood-dark);
+}
+
+.suggestion__priority--hoej {
+    background: rgba(163, 36, 36, 0.12);
+    color: #a32424;
 }
 
 .suggestion__status--planlagt {

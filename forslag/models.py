@@ -14,6 +14,26 @@ STATUS_CHOICES = [
 ]
 
 
+PRIORITY_LAV = "lav"
+PRIORITY_MEDIUM = "medium"
+PRIORITY_HOEJ = "hoej"
+
+# The long text is what the member chooses between on the form.
+PRIORITY_CHOICES = [
+    (PRIORITY_LAV, "Lav - Når Søren lige får tid til det"),
+    (PRIORITY_MEDIUM, "Medium - Søren burde prioritere det her"),
+    (PRIORITY_HOEJ, "Høj - Studiet kan vente, det her skal laves nu!"),
+]
+# The short one is for the list, and the label is what the issue gets on
+# GitHub next to settings.GITHUB_LABEL.
+PRIORITY_SHORT = {PRIORITY_LAV: "Lav", PRIORITY_MEDIUM: "Medium", PRIORITY_HOEJ: "Høj"}
+PRIORITY_GITHUB_LABELS = {
+    PRIORITY_LAV: "prioritet: lav",
+    PRIORITY_MEDIUM: "prioritet: medium",
+    PRIORITY_HOEJ: "prioritet: høj",
+}
+
+
 class Suggestion(models.Model):
     """Something a member would like the site to do.
 
@@ -25,6 +45,9 @@ class Suggestion(models.Model):
     title = models.CharField("Titel", max_length=200)
     description = models.TextField("Beskrivelse")
     status = models.CharField("Status", max_length=20, choices=STATUS_CHOICES, default=STATUS_NY)
+    # Chosen by the member, unlike status. Lav is the default so that a higher
+    # one is always something a person picked.
+    priority = models.CharField("Prioritet", max_length=10, choices=PRIORITY_CHOICES, default=PRIORITY_LAV)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         verbose_name="Foreslået af",
@@ -48,3 +71,11 @@ class Suggestion(models.Model):
 
     def __str__(self):
         return self.title
+
+    @property
+    def priority_short(self):
+        return PRIORITY_SHORT.get(self.priority, self.priority)
+
+    @property
+    def github_priority_label(self):
+        return PRIORITY_GITHUB_LABELS.get(self.priority)

@@ -168,6 +168,12 @@ the text and the suggestion's number, and no name; who wrote it is in
 defused with an invisible character, so they do not notify anyone or link to
 other issues.
 
+The member also picks a **priority** (Lav, Medium, Høj; Lav unless they
+choose otherwise). It shows in the list and the admin, and the issue gets a
+second label for it: `prioritet: lav`, `prioritet: medium` or
+`prioritet: høj`. Changing the priority in the admin afterwards does not
+change the label on an issue that already exists; change that on GitHub.
+
 - **Answering one:** change **Status** in the admin list (Ny, Planlagt,
   Færdig, Afvist). Members see it on `/forslag/`. Closing the issue on GitHub
   does not change it.

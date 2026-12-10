@@ -1,6 +1,6 @@
 from django import forms
 
-from .models import Suggestion
+from .models import PRIORITY_CHOICES, PRIORITY_LAV, Suggestion
 
 
 class SuggestionForm(forms.ModelForm):
@@ -10,11 +10,20 @@ class SuggestionForm(forms.ModelForm):
         label="Beskrivelse",
         max_length=5000,
         widget=forms.Textarea(
-            attrs={"rows": 6, "placeholder": "Hvad skal siden kunne, og hvorfor ville det være rart?"}
+            attrs={
+                "rows": 6,
+                "placeholder": (
+                    "Beskriv hvad du gerne vil have tilføjet eller fixet. "
+                    "Gerne så detaljeret som muligt, så jeg får lavet det rigtigt."
+                ),
+            }
         ),
+    )
+    priority = forms.ChoiceField(
+        label="Prioritet", choices=PRIORITY_CHOICES, initial=PRIORITY_LAV, widget=forms.RadioSelect
     )
 
     class Meta:
         model = Suggestion
-        fields = ["title", "description"]
+        fields = ["title", "description", "priority"]
         labels = {"title": "Titel"}

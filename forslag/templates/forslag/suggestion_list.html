@@ -28,7 +28,10 @@
                     {% endif %}
                 </p>
             </div>
-            <span class="suggestion__status suggestion__status--{{ suggestion.status }}">{{ suggestion.get_status_display }}</span>
+            <div class="suggestion__badges">
+                <span class="suggestion__status suggestion__status--{{ suggestion.status }}">{{ suggestion.get_status_display }}</span>
+                <span class="suggestion__priority suggestion__priority--{{ suggestion.priority }}">Prioritet: {{ suggestion.priority_short }}</span>
+            </div>
         </li>
         {% endfor %}
     </ul>

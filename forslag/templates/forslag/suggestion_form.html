@@ -24,6 +24,12 @@
         {% if form.description.errors %}<p class="form-field__errors">{{ form.description.errors|join:", " }}</p>{% endif %}
     </div>
 
+    <fieldset class="form-field form-field--choices form-field--stacked">
+        <legend>{{ form.priority.label }}</legend>
+        {{ form.priority }}
+        {% if form.priority.errors %}<p class="form-field__errors">{{ form.priority.errors|join:", " }}</p>{% endif %}
+    </fieldset>
+
     <div class="form-actions">
         <button type="submit" class="button-primary">Send forslag</button>
         <a class="button-secondary" href="{% url 'forslag' %}">Annuller</a>
