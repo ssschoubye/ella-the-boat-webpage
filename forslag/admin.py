@@ -1,8 +1,15 @@
+import time
+
 from django.contrib import admin, messages
 from django.utils.html import format_html
 
 from .github import file_issue, is_configured
 from .models import Suggestion
+
+
+# gunicorn kills a request after 30 seconds and each issue can take five, so
+# the action stops starting new ones after this long and says what is left.
+ACTION_SECONDS = 15
 
 
 @admin.register(Suggestion)
@@ -35,14 +42,28 @@ class SuggestionAdmin(admin.ModelAdmin):
             )
             return
 
-        missing = queryset.filter(github_issue_number__isnull=True)
-        created = sum(file_issue(suggestion) for suggestion in missing)
-        failed = missing.count() - created
+        missing = list(queryset.filter(github_issue_number__isnull=True))
+        started = time.monotonic()
+        created = failed = 0
+        for suggestion in missing:
+            if time.monotonic() - started > ACTION_SECONDS:
+                break
+            if file_issue(suggestion):
+                created += 1
+            else:
+                failed += 1
+        not_tried = len(missing) - created - failed
         if created:
             self.message_user(request, f"Oprettede {created} issue(s).", messages.SUCCESS)
         if failed:
             self.message_user(
                 request, f"{failed} kunne ikke oprettes. Se fejlen på forslaget.", messages.ERROR
             )
-        if not created and not failed:
+        if not_tried:
+            self.message_user(
+                request,
+                f"GitHub svarer langsomt, så {not_tried} blev ikke forsøgt. Kør handlingen igen.",
+                messages.WARNING,
+            )
+        if not missing:
             self.message_user(request, "De valgte forslag har allerede et issue.", messages.INFO)

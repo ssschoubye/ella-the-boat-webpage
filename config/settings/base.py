@@ -87,7 +87,9 @@ INVITATION_VALID_DAYS = env.int("DJANGO_INVITATION_VALID_DAYS", default=30)
 # the suggestion is only saved, which is what local dev and the tests get.
 # The token is a fine-grained one for this repo with "Issues: read and write"
 # and nothing else.
-GITHUB_TOKEN = env("DJANGO_GITHUB_TOKEN", default="")
+# Stripped: a stray newline from a CRLF env file makes an illegal header, and
+# the error http.client raises for that quotes the whole header.
+GITHUB_TOKEN = env("DJANGO_GITHUB_TOKEN", default="").strip()
 GITHUB_REPO = env("DJANGO_GITHUB_REPO", default="ssschoubye/ella-the-boat-webpage")
 # Put on every issue so they can be told apart. Empty for none.
 GITHUB_LABEL = env("DJANGO_GITHUB_LABEL", default="forslag")

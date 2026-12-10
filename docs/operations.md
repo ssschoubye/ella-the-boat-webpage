@@ -164,7 +164,9 @@ Members write suggestions at `/forslag/`. Each one is saved and, if
 repo with the label `forslag`
 ([ADR 0016](adr/0016-forslag-and-github-issues.md)). The issue has the title,
 the text and the suggestion's number, and no name; who wrote it is in
-`/admin/forslag/suggestion/`.
+`/admin/forslag/suggestion/`. `@name` and `#12` in a member's text are
+defused with an invisible character, so they do not notify anyone or link to
+other issues.
 
 - **Answering one:** change **Status** in the admin list (Ny, Planlagt,
   Færdig, Afvist). Members see it on `/forslag/`. Closing the issue on GitHub
@@ -173,6 +175,19 @@ the text and the suggestion's number, and no name; who wrote it is in
   the reason, such as `HTTP 401: Bad credentials` for an expired token. Fix
   the cause, tick the rows, and run the action **Opret GitHub issue**. It
   skips rows that already have an issue, so it never files one twice.
+  - The reason is the kind of failure, not GitHub's or Python's full text,
+    so that the token can never end up in it. The container log has the same
+    line.
+  - **After `TimeoutError` or `IncompleteRead`, look at the issue list on
+    GitHub before retrying.** The request may have arrived even though the
+    answer did not, and the site cannot tell; a retry would then make a
+    second issue.
+  - `Opretter issue…` means a request for that row is under way. If it is
+    still there after a minute the request died, and the action takes over.
+  - The action stops starting new requests after 15 seconds, to stay inside
+    gunicorn's 30, and says how many rows it did not get to. Run it again.
+- **The same suggestion twice:** the same text from the same person within a
+  minute is treated as a double click and saved once.
 - **Removing one:** delete it in the admin. Its issue is not touched; close
   that on GitHub.
 

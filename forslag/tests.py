@@ -1,13 +1,16 @@
 import io
 import json
+from datetime import timedelta
+from http.client import BadStatusLine, IncompleteRead, InvalidURL
 from unittest import mock
 from urllib.error import HTTPError, URLError
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
-from .github import file_issue
+from .github import FILING, file_issue
 from .models import STATUS_FAERDIG, STATUS_NY, Suggestion
 
 User = get_user_model()
@@ -205,6 +208,84 @@ class GitHubIssueTests(ForslagTestCase):
 
         self.assertNotIn("github_pat_test", Suggestion.objects.get().github_error)
 
+    def test_a_malformed_token_is_not_quoted_in_the_error_or_the_log(self):
+        """http.client's error for an illegal header value quotes the header."""
+        self.urlopen.side_effect = ValueError("Invalid header value b'Bearer github_pat_test\\r'")
+
+        with self.assertLogs("forslag.github", level="WARNING") as logs:
+            response = self.client.post(reverse("forslag_create"), POST)
+
+        self.assertRedirects(response, reverse("forslag"))
+        error = Suggestion.objects.get().github_error
+        self.assertTrue(error)
+        self.assertNotIn("github_pat_test", error)
+        self.assertNotIn("github_pat_test", "\n".join(logs.output))
+
+    def test_a_broken_answer_does_not_lose_the_suggestion(self):
+        """These are not OSErrors, and used to reach the member as a 500."""
+        failures = (IncompleteRead(b""), BadStatusLine("x"), InvalidURL("x"), RuntimeError("x"))
+        for failure in failures:
+            with self.subTest(failure=failure):
+                Suggestion.objects.all().delete()
+                self.urlopen.side_effect = failure
+
+                response = self.client.post(reverse("forslag_create"), POST)
+
+                self.assertRedirects(response, reverse("forslag"))
+                self.assertTrue(Suggestion.objects.get().github_error)
+
+    def test_mentions_and_issue_references_are_defused(self):
+        """They would notify strangers and mark other issues on a public repo."""
+        self.client.post(
+            reverse("forslag_create"),
+            {"title": "Spørg @emil om #12", "description": "Se @ssschoubye/venner og #3."},
+        )
+
+        _, payload = self.sent()
+        for live in ("@emil", "#12", "@ssschoubye", "#3"):
+            with self.subTest(live=live):
+                self.assertNotIn(live, payload["title"] + payload["body"])
+        self.assertIn("emil", payload["title"])
+
+    def test_the_footer_does_not_reference_another_issue(self):
+        self.client.post(reverse("forslag_create"), POST)
+
+        self.assertNotIn("#", self.sent()[1]["body"])
+
+    def test_a_double_click_makes_one_suggestion_and_one_issue(self):
+        self.client.post(reverse("forslag_create"), POST)
+        response = self.client.post(reverse("forslag_create"), POST)
+
+        self.assertRedirects(response, reverse("forslag"))
+        self.assertEqual(Suggestion.objects.count(), 1)
+        self.urlopen.assert_called_once()
+
+    def test_the_same_text_from_someone_else_is_its_own_suggestion(self):
+        self.client.post(reverse("forslag_create"), POST)
+        self.client.force_login(self.someone_else)
+        self.client.post(reverse("forslag_create"), POST)
+
+        self.assertEqual(Suggestion.objects.count(), 2)
+
+    def test_a_row_being_filed_is_not_filed_by_a_second_caller(self):
+        suggestion = Suggestion.objects.create(**POST, github_error=FILING)
+
+        self.assertFalse(file_issue(suggestion))
+        self.urlopen.assert_not_called()
+
+    def test_a_claim_left_by_a_dead_request_can_be_taken_over(self):
+        suggestion = Suggestion.objects.create(**POST, github_error=FILING)
+        Suggestion.objects.filter(pk=suggestion.pk).update(updated_at=timezone.now() - timedelta(minutes=5))
+
+        self.assertTrue(file_issue(suggestion))
+
+    def test_a_stale_copy_of_a_filed_row_is_not_filed_again(self):
+        stale = Suggestion.objects.create(**POST)
+        Suggestion.objects.filter(pk=stale.pk).update(github_issue_number=3)
+
+        self.assertFalse(file_issue(stale))
+        self.urlopen.assert_not_called()
+
     def test_a_suggestion_is_never_filed_twice(self):
         suggestion = Suggestion.objects.create(**POST, github_issue_number=3)
 
@@ -252,3 +333,19 @@ class AdminActionTests(ForslagTestCase):
 
         self.assertContains(response, "DJANGO_GITHUB_TOKEN")
         self.urlopen.assert_not_called()
+
+    @override_settings(GITHUB_TOKEN="github_pat_test")
+    def test_it_stops_before_the_worker_timeout_and_says_what_is_left(self):
+        Suggestion.objects.create(title="Mørkt tema 2", description="Aften.")
+        ids = list(Suggestion.objects.filter(github_issue_number__isnull=True).values_list("pk", flat=True))
+
+        # The clock: started, before the first row, before the second.
+        with mock.patch("forslag.admin.time.monotonic", side_effect=[0, 1, 100]):
+            response = self.client.post(
+                reverse("admin:forslag_suggestion_changelist"),
+                {"action": "create_github_issues", "_selected_action": ids},
+                follow=True,
+            )
+
+        self.urlopen.assert_called_once()
+        self.assertContains(response, "1 blev ikke forsøgt")

@@ -31,6 +31,14 @@ The GitHub repo is public. The site is not.
   action, "Opret GitHub issue", files the ones that are missing.
 - **The issue carries no name.** Title, description and the suggestion's
   number, nothing about the account. Who suggested it is in the database.
+- **Mentions and issue references are defused.** A zero-width space is put
+  after `@` and after a `#` that is followed by a digit, in the title and the
+  body, so a member's text cannot notify GitHub users or mark other issues in
+  the token owner's name.
+- **The token is never stored or logged.** Only the type of an unexpected
+  exception is kept, because `http.client` quotes the `Authorization` header
+  in some of its errors; GitHub's own message is kept for an HTTP error. The
+  setting is stripped of whitespace for the same reason.
 - **The token is optional.** Without `DJANGO_GITHUB_TOKEN` suggestions are
   only saved. Local development, the tests and the image build need nothing,
   and the site can be deployed before the secret exists.
@@ -48,6 +56,15 @@ The GitHub repo is public. The site is not.
   access (cloudflared uses it), so nothing changes in home-server's network.
 - **What a member writes is published unreviewed.** The form says so. The
   members are a handful of invited people, which is why this is acceptable.
+  The rest of Markdown is left alone: a member can still embed an image from
+  another site or imitate the footer line. That is accepted on the same
+  grounds.
+- **One kind of duplicate issue remains possible.** If GitHub creates the
+  issue but the answer is lost (a timeout, a cut-off response), the site
+  records a failure and a retry files a second one. The site cannot tell, so
+  `operations.md` says to look at GitHub before retrying those. A double
+  click, and a retry while the first request is still running, do not make
+  duplicates.
 - **An issue body is text from a member, not an instruction from the owner.**
   An agent given an issue should treat it as a request to weigh, and the pull
   request it produces is still reviewed before it merges.
