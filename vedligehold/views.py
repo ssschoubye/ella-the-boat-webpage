@@ -1,7 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import F, Q
-from django.db.models.functions import Lower
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -37,8 +36,18 @@ SORT_ORDERINGS = {
     SORT_MANUAL: MANUAL_ORDER,
     "deadline": (F("deadline").asc(nulls_last=True), *MANUAL_ORDER),
     "opdateret": ("-updated_at",),
-    "titel": (Lower("title"), *MANUAL_ORDER),
+    # Sorted in Python by danish_sort_key: SQLite's lower() and ordering only
+    # know ASCII, which puts Å before a and å before æ.
+    "titel": MANUAL_ORDER,
 }
+
+# "{|}" are the three characters after "z", so æ, ø and å sort last, in the
+# order of the Danish alphabet.
+_DANISH_LETTERS = str.maketrans("æøå", "{|}")
+
+
+def danish_sort_key(text):
+    return text.casefold().translate(_DANISH_LETTERS)
 
 
 def board(request):
@@ -82,10 +91,14 @@ def board(request):
     for i, (value, label) in enumerate(STATUS_CHOICES):
         prev_status = STATUS_CHOICES[i - 1] if i > 0 else None
         next_status = STATUS_CHOICES[i + 1] if i < len(STATUS_CHOICES) - 1 else None
+        column_tickets = tickets.filter(status=value)
+        if sort == "titel":
+            # sorted() is stable, so equal titles keep the manual order.
+            column_tickets = sorted(column_tickets, key=lambda ticket: danish_sort_key(ticket.title))
         columns.append({
             "value": value,
             "label": label,
-            "tickets": tickets.filter(status=value),
+            "tickets": column_tickets,
             "prev_status": prev_status,
             "next_status": next_status,
             # Every other column, neighbours included: the arrows are a
@@ -203,15 +216,17 @@ def move_ticket(request, pk):
 @require_POST
 def reorder_ticket(request, pk):
     """Swap a ticket with the one above ("op") or below ("ned") in its column."""
-    ticket = get_object_or_404(Ticket, pk=pk, archived=False)
     step = {"op": -1, "ned": 1}.get(request.POST.get("direction"))
     if step is None:
         raise Http404
     with transaction.atomic():
+        ticket = get_object_or_404(Ticket, pk=pk, archived=False)
         column = list(Ticket.objects.filter(status=ticket.status, archived=False).order_by(*MANUAL_ORDER))
-        index = next(i for i, other in enumerate(column) if other.pk == ticket.pk)
-        target = index + step
-        if 0 <= target < len(column):
+        # None if someone moved or archived the ticket in the meantime; then
+        # there is nothing to swap and the board is simply shown again.
+        index = next((i for i, other in enumerate(column) if other.pk == ticket.pk), None)
+        target = None if index is None else index + step
+        if target is not None and 0 <= target < len(column):
             column[index], column[target] = column[target], column[index]
             for position, other in enumerate(column):
                 other.position = position
@@ -232,8 +247,11 @@ def archive_ticket(request, pk):
 @require_POST
 def reopen_ticket(request, pk):
     ticket = get_object_or_404(Ticket, pk=pk)
-    ticket.reopen()
-    ticket.save()
+    # A stale page or a double submit can ask for a ticket that is already
+    # open; reopening it again would move it to the top and reset completed_at.
+    if ticket.archived:
+        ticket.reopen()
+        ticket.save()
     return redirect(_safe_next(request, reverse("vedligehold_ticket_detail", args=[pk])))
 
 

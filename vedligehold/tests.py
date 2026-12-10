@@ -451,6 +451,32 @@ class OrderingTests(TestCase):
 
         self.assertEqual(self.column(sorter="titel"), ["Anker", "båd", "cockpit"])
 
+    def test_sorting_by_title_follows_the_danish_alphabet(self):
+        """SQLite's own ordering puts Å before a, and å before æ."""
+        self.make("ånd", "Ølkasse", "zink", "æble", "Ånd 2", "Anker")
+
+        self.assertEqual(
+            self.column(sorter="titel"), ["Anker", "zink", "æble", "Ølkasse", "ånd", "Ånd 2"]
+        )
+
+    def test_equal_titles_keep_the_manual_order_when_sorted_by_title(self):
+        first, second = self.make("Anker", "anker")
+
+        tickets = self.client.get(reverse("vedligehold"), {"sorter": "titel"}).context["columns"][0]["tickets"]
+
+        self.assertEqual([t.pk for t in tickets], [first.pk, second.pk])
+
+    def test_reopening_an_open_ticket_changes_nothing(self):
+        """A stale page or a double submit must not move the ticket to the top."""
+        a, b = self.make("A", "B", status=STATUS_FAERDIG)
+        done = timezone.now() - timedelta(days=3)
+        Ticket.objects.filter(pk=b.pk).update(completed_at=done)
+
+        self.client.post(reverse("vedligehold_ticket_reopen", args=[b.pk]))
+
+        self.assertEqual(self.column(STATUS_FAERDIG), ["A", "B"])
+        self.assertEqual(Ticket.objects.get(pk=b.pk).completed_at, done)
+
     def test_an_unknown_sort_falls_back_to_the_manual_order(self):
         self.make("B", "A")
 
@@ -472,6 +498,63 @@ class OrderingTests(TestCase):
         response = self.client.get(reverse("vedligehold"), {"q": "x", "sorter": "titel"})
 
         self.assertContains(response, '<option value="titel" selected>')
+
+
+class AdminOrderingTests(TestCase):
+    """/admin/ follows the same rules as the board (place_first, set_status)."""
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_superuser("admin@example.com", password="x"))
+        for position, title in enumerate(["A", "B"], start=-1):
+            Ticket.objects.create(title=title, status=STATUS_ONSKE, position=position)
+
+    def form_data(self, **fields):
+        data = {
+            "title": "Fra admin",
+            "description": "",
+            "status": STATUS_ONSKE,
+            "position": 0,
+            "comments-TOTAL_FORMS": 0,
+            "comments-INITIAL_FORMS": 0,
+        }
+        data.update(fields)
+        return data
+
+    def titles(self, status):
+        return list(
+            Ticket.objects.filter(status=status, archived=False)
+            .order_by("position", "-updated_at")
+            .values_list("title", flat=True)
+        )
+
+    def test_a_ticket_added_in_admin_lands_on_top(self):
+        response = self.client.post(reverse("admin:vedligehold_ticket_add"), self.form_data())
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.titles(STATUS_ONSKE), ["Fra admin", "A", "B"])
+
+    def test_a_status_change_in_admin_moves_it_on_top_and_sets_completed_at(self):
+        Ticket.objects.create(title="Færdig i forvejen", status=STATUS_FAERDIG, position=0)
+        ticket = Ticket.objects.get(title="B")
+
+        response = self.client.post(
+            reverse("admin:vedligehold_ticket_change", args=[ticket.pk]),
+            self.form_data(title="B", status=STATUS_FAERDIG, position=ticket.position),
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.titles(STATUS_FAERDIG), ["B", "Færdig i forvejen"])
+        self.assertIsNotNone(Ticket.objects.get(pk=ticket.pk).completed_at)
+
+    def test_an_edit_in_admin_without_a_status_change_keeps_the_place(self):
+        ticket = Ticket.objects.get(title="B")
+
+        self.client.post(
+            reverse("admin:vedligehold_ticket_change", args=[ticket.pk]),
+            self.form_data(title="B2", position=ticket.position),
+        )
+
+        self.assertEqual(self.titles(STATUS_ONSKE), ["A", "B2"])
 
 
 class PositionMigrationTests(TestCase):
